@@ -1,0 +1,94 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Globalization;
+
+class Program
+{
+    static void Main(string[] args)
+    {
+        string filePath = "exhibitA-input.csv";
+
+        // Hedef tarih (string karşılaştırması yapıyoruz)
+        const string targetDate = "10/08/2016";
+
+        // CLIENT_ID -> HashSet<SONG_ID>
+        // HashSet kullanıyoruz ama minimum allocation için Reuse stratejisi uygulanabilir
+        Dictionary<int, HashSet<int>> userSongs = new Dictionary<int, HashSet<int>>(4096);
+
+        using (var reader = new StreamReader(filePath))
+        {
+            string? line = reader.ReadLine(); // skip header
+
+            while ((line = reader.ReadLine()) != null)
+            {
+                // Split hızlı yapılır (tab'a göre)
+                int idx1 = line.IndexOf('\t');
+                int idx2 = line.IndexOf('\t', idx1 + 1);
+                int idx3 = line.IndexOf('\t', idx2 + 1);
+
+                // SONG_ID
+                int songId = FastParseInt(line, idx1 + 1, idx2 - idx1 - 1);
+
+                // CLIENT_ID
+                int clientId = FastParseInt(line, idx2 + 1, idx3 - idx2 - 1);
+
+                // PLAY_TS (substring)
+                string datePart = ExtractDate(line, idx3 + 1);
+
+                // Hedef tarihte değilse atla
+                if (datePart != targetDate)
+                    continue;
+
+                // Client için HashSet oluştur (yoksa)
+                if (!userSongs.TryGetValue(clientId, out var set))
+                {
+                    set = new HashSet<int>();
+                    userSongs[clientId] = set;
+                }
+
+                set.Add(songId);
+            }
+        }
+
+        // DISTINCT sayı dağılımı
+        Dictionary<int, int> distribution = new Dictionary<int, int>();
+
+        foreach (var kv in userSongs)
+        {
+            int distinctCount = kv.Value.Count;
+            if (!distribution.ContainsKey(distinctCount))
+                distribution[distinctCount] = 0;
+
+            distribution[distinctCount]++;
+        }
+
+        // Output
+        Console.WriteLine("DISTINCT_PLAY_COUNT\tCLIENT_COUNT");
+        foreach (var kv in distribution)
+        {
+            Console.WriteLine($"{kv.Key}\t{kv.Value}");
+        }
+    }
+
+    // Hızlı int parse (int.Parse kullanılmaz)
+    static int FastParseInt(string s, int start, int length)
+    {
+        int result = 0;
+        int end = start + length;
+
+        for (int i = start; i < end; i++)
+        {
+            result = result * 10 + (s[i] - '0');
+        }
+
+        return result;
+    }
+
+    // PLAY_TS alanından sadece tarihi hızlıca alır (dd/MM/yyyy)
+    static string ExtractDate(string s, int startIndex)
+    {
+        // Tarih kısmı sabit 10 karakter: dd/MM/yyyy
+        return s.Substring(startIndex, 10);
+    }
+}
